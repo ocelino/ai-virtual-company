@@ -76,12 +76,12 @@ Select **2D office** at any time to restore the Pixi view.
 ### Claude Code with Z.ai
 
 Configure your subscription in your local Claude Code settings by following the
-[Z.ai Claude Code setup guide](https://docs.z.ai/devpack/tool/claude). Then choose
-**Claude Code** and **CLI default (uses Claude settings)** when hiring a worker or
-configuring the orchestrator. The CLI uses its configured endpoint, credentials and model,
-and the office still installs its lifecycle hooks. Restart any existing Claude agents
-whose model selection you change. Keep provider credentials in your local Claude
-configuration.
+[Z.ai Claude Code setup guide](https://docs.z.ai/devpack/tool/claude). Set
+`ANTHROPIC_DEFAULT_SONNET_MODEL` in that local configuration to the Z.ai model you
+want to use. Choose **Claude Code** and **Sonnet alias (uses Claude settings)** when
+hiring a worker or configuring the orchestrator. The app passes `--model sonnet`,
+which Claude Code resolves using that mapping. Restart existing Claude agents after
+changing their model selection.
 
 ## How the office works
 

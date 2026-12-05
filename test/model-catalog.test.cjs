@@ -25,7 +25,7 @@ const {
  *  model-catalog-remote.test.cjs. */
 const SHIPPED = {
   claude: [
-    [undefined, "CLI default (uses Claude settings)"],
+    ["sonnet", "Sonnet alias (uses Claude settings)"],
     ["claude-fable-5-2", "Fable 5.2"],
     ["claude-fable-5-1", "Fable 5.1"],
     ["claude-fable-5", "Fable 5"],
