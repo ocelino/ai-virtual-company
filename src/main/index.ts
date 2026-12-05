@@ -1,3 +1,4 @@
+import { renderOfficeSpeech } from './officeSpeech';
 // First, for its side effect: the office's data folder is registered before any
 // other module here is evaluated (src/core/paths.ts).
 import './electronPaths';
@@ -5576,6 +5577,7 @@ ipcMain.handle('hive:log', (_evt, n: unknown) => hive.logTail(typeof n === 'numb
 ipcMain.handle('hive:memory', (_evt, id: unknown) => (typeof id === 'string' ? hive.memory(id) : ''));
 ipcMain.handle('hive:inbox', (_evt, id: unknown) => (typeof id === 'string' ? hive.inbox(id) : []));
 ipcMain.handle('hive:inboxPath', (_evt, id: unknown) => (typeof id === 'string' ? hive.inboxPath(id) : null));
+ipcMain.handle('office:speech', (_evt, text: unknown, rate: unknown) => renderOfficeSpeech(text, rate));
 ipcMain.handle('hive:messages', (_evt, opts: unknown) =>
   hive.voiceMessages(opts && typeof opts === 'object' ? (opts as Parameters<typeof hive.voiceMessages>[0]) : {}));
 ipcMain.handle('hive:send', (_evt, partial: Partial<HiveMessage>, from: unknown) => {

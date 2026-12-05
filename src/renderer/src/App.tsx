@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState, lazy, Suspense, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react';
+import { OfficeViewport } from '@/scene/office/OfficeViewport';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectedAgent } from '@/store/store';
 import { startMockLoop, stopMockLoop } from '@/store/mockEvents';
@@ -47,13 +48,6 @@ import { AppOverlaySlot } from '@/components/AppSlots';
 import brandLogo from '@brand/logo.png?url';
 import { OWN_FRAME, windowBarRef } from '@/design/windowChrome';
 import { WindowMenuButton } from '@/components/WindowMenuButton';
-
-/* The office floor is the ONLY owner of the app's Pixi/WebGL context. Loaded
-   lazily so `scene/office` and pixi stay out of the first paint: the hive
-   picker and onboarding draw without it. */
-const OfficeFloor = lazy(async () => ({
-  default: (await import('@/scene/office/OfficeFloor')).OfficeFloor
-}));
 
 /** Restored agents come back marked with this action until their session
  *  answers (store.ts); the boot overlay counts them. */
@@ -510,9 +504,7 @@ export function App() {
         gap: 0
       }}>
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
-          <Suspense fallback={<div style={{ width: '100%', height: '100%', background: 'var(--cth-cream-50)' }} />}>
-            <OfficeFloor />
-          </Suspense>
+          <OfficeViewport />
           <MemoryPanel />
           {agentCount === 0 && godStatus === 'booting' && <MichaelBooting />}
           {agentCount === 0 && godStatus !== 'booting' && (

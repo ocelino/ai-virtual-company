@@ -1,0 +1,91 @@
+.office-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.office3d {
+  position: absolute;
+  inset: 0;
+  background: #dce8ea;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.office3d-control, .office3d-notice {
+  padding: 7px 11px;
+  border: 1px solid #afc4ca;
+  border-radius: 7px;
+  color: #172d36;
+  background: #f5fafb;
+  font: 600 12px var(--cth-font-ui), sans-serif;
+}
+
+.office3d-toggle, .office3d-notice {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+}
+
+.office3d-notice { bottom: 48px; }
+.office3d-control { cursor: pointer; }
+.office3d-control:focus-visible { outline: 2px solid #257c96; outline-offset: 2px; }
+
+.office3d-employee {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: grid;
+  gap: 3px;
+  max-width: 75%;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #f5fafb;
+  color: #172d36;
+  font: 12px var(--cth-font-ui), sans-serif;
+  pointer-events: none;
+}
+
+.office3d-dashboard {
+  justify-self: start;
+  margin-top: 3px;
+  pointer-events: auto;
+}
+
+.office3d-transcript {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(320px, calc(100% - 24px));
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid #afc4ca;
+  border-radius: 8px;
+  color: #172d36;
+  background: #f5fafb;
+  font: 13px var(--cth-font-ui), sans-serif;
+}
+
+.office3d-transcript header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.office3d-transcript ol {
+  list-style: none;
+  padding: 0;
+}
+
+.office3d-transcript li {
+  padding: 9px 0;
+  border-top: 1px solid #c4d5d8;
+  overflow-wrap: anywhere;
+}
+
+.office3d-transcript li p {
+  margin: 5px 0;
+  white-space: pre-wrap;
+}

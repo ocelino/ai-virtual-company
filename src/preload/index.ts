@@ -1133,6 +1133,8 @@ const api = {
     ipcRenderer.on('hive:compactAsked', listener);
     return () => ipcRenderer.removeListener('hive:compactAsked', listener);
   },
+  renderOfficeSpeech: (text: string, rate: number): Promise<Uint8Array | null> =>
+    ipcRenderer.invoke('office:speech', text, rate),
   /** Voice read-layer: recent message CONTENT (inbox/outbox bodies), REDACTED in
    *  main. Pass { id } for one message, { agentId } to scope to one mailbox, or
    *  {} for the whole floor. Backs Realtime Michael's get_messages. The renderer
