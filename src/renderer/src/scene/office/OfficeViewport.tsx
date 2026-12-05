@@ -1,57 +1,74 @@
 import { Component, lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import './office3d.css';
 
 const OfficeFloor = lazy(async () => ({
-  default: (await import('./OfficeFloor')).OfficeFloor
+  default: (await import('./OfficeFloor')).OfficeFloor,
 }));
 const Office3D = lazy(async () => ({
-  default: (await import('./Office3D')).Office3D
+  default: (await import('./Office3D')).Office3D,
 }));
+const VIEW_KEY = 'cth:office-view';
 
-class Office3DErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class Office3DErrorBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
+  componentDidCatch() {
+    this.props.onError();
+  }
+
   render() {
-    return this.state.failed ? <UnavailableOffice /> : this.props.children;
+    return this.state.failed ? null : this.props.children;
   }
 }
 
-function UnavailableOffice() {
-  return (
-    <>
-      <OfficeFloor />
-      <div role="status" className="office3d-notice">3D graphics unavailable. Showing the 2D office.</div>
-    </>
-  );
+function initialView() {
+  try { return localStorage.getItem(VIEW_KEY) !== '2d'; }
+  catch { return true; }
 }
 
-export function OfficeViewport() {
-  const [show3D, setShow3D] = useState(() => localStorage.getItem('cth:office-view') === '3d');
-
+export function OfficeViewport({ toggleHost }: { toggleHost?: HTMLElement | null }) {
+  const { t } = useTranslation();
+  const [prefer3D, setPrefer3D] = useState(initialView);
   const [contextLost, setContextLost] = useState(false);
   const onContextLost = useCallback(() => setContextLost(true), []);
+  const show3D = prefer3D && !contextLost;
 
-  function toggleView() {
+  function chooseView(use3D: boolean) {
     setContextLost(false);
-    localStorage.setItem('cth:office-view', show3D ? '2d' : '3d');
-    setShow3D(!show3D);
+    setPrefer3D(use3D);
+    try { localStorage.setItem(VIEW_KEY, use3D ? '3d' : '2d'); }
+    catch { /* The toggle still works for this window. */ }
   }
 
+  const toggle = (
+    <button type="button"
+      className={toggleHost ? 'office3d-control office3d-titlebar-toggle cth-titlebar-nodrag' : 'office3d-control office3d-toggle'}
+      onClick={() => chooseView(!show3D)}>
+      {show3D ? t('office3d.use2D', '2D office') : contextLost ? t('office3d.retry', 'Retry 3D') : t('office3d.use3D', '3D office')}
+    </button>
+  );
   return (
     <div className="office-viewport">
-      <Suspense fallback={<div role="status" className="office3d-notice">Loading office…</div>}>
-        {show3D && (contextLost ? <UnavailableOffice /> : (
-          <Office3DErrorBoundary><Office3D onContextLost={onContextLost} /></Office3DErrorBoundary>
-        ))}
-        {!show3D && <OfficeFloor />}
+      <Suspense fallback={<div role="status" className="office3d-notice">{t('office3d.loading', 'Loading office…')}</div>}>
+        {show3D ? (
+          <Office3DErrorBoundary onError={onContextLost}><Office3D onContextLost={onContextLost} /></Office3DErrorBoundary>
+        ) : <OfficeFloor />}
       </Suspense>
-      <button type="button" className="office3d-control office3d-toggle" onClick={toggleView}>
-        {show3D ? '2D office' : '3D office'}
-      </button>
+      {contextLost && (
+        <div className="office3d-notice office3d-fallback">
+          <span role="status">{t('office3d.fallback', '3D graphics unavailable. Showing the 2D office.')}</span>
+          <button type="button" className="office3d-control" onClick={() => chooseView(false)}>
+            {t('office3d.keep2D', 'Keep 2D')}
+          </button>
+        </div>
+      )}
+      {toggleHost ? createPortal(toggle, toggleHost) : toggle}
     </div>
   );
 }

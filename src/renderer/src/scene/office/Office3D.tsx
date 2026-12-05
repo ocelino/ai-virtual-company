@@ -1,180 +1,94 @@
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { Group, MathUtils, OrthographicCamera, Vector3 } from 'three';
+import { OrthographicCamera } from 'three';
+import { useTranslation } from 'react-i18next';
+import { labelKeyByStatus } from '@/components/PixelBadge';
 import { agentSliceHook } from '@/store/agentSlices';
 import { selectedAgent, useStore } from '@/store/store';
+import { useTaskLedger } from '@/store/taskLedger';
 import { OfficeTranscript } from './OfficeTranscript';
+import { Office3DAvatar, type OfficeMotion, type Point3D } from './Office3DAvatar';
+import { Office3DStage } from './Office3DStage';
+import {
+  CEO_ENTRANCE, DESK_POSITIONS, employeeEntry, isOfficeWalkable, meetingPosition, stationPosition,
+} from './office3dLayout';
 
-const useEmployees = agentSliceHook(['status', 'currentStation', 'sleeping', 'exit'] as const);
+const useEmployees = agentSliceHook(['name', 'description', 'status', 'currentStation', 'sleeping', 'exit', 'isGod'] as const);
 type Employee = ReturnType<typeof useEmployees>[number];
-type Point = [number, number, number];
 const CEO_ID = 'human';
-const ENTRANCE: Point = [0, 0, 6];
+const CAMERA_POSITION: Point3D = [12, 16, 17];
+const DIRECTION_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+const STATUS_COLORS: Record<Employee['status'], string> = {
+  idle: '#a4b6c0', working: '#74dfa5', thinking: '#7fbcf3', waiting: '#eac782',
+  blocked: '#f9877b', success: '#a3e3a1', ghost: '#a497c6', compacting: '#acb4fc',
+  looping: '#f9877b', typing: '#91ceea', sleeping: '#b8c0d0',
+};
 
-const workplaceColors = ['#287b8d', '#aa5c5e', '#5269ac', '#608365', '#9a674c', '#8261ad'];
-const skinColors = ['#e1a77e', '#ab6e51', '#f3c7a8', '#784c38'];
-const workstations: Point[] = Array.from({ length: 12 }, (_, index) => [
-  (index % 4) * 2.65 - 4, 0, Math.floor(index / 4) * 2.5 - 3.7
-]);
-
-function Box({ at, size, color }: { at: Point; size: Point; color: string }) {
-  return (
-    <mesh position={at}>
-      <boxGeometry args={size} />
-      <meshStandardMaterial color={color} roughness={0.86} />
-    </mesh>
-  );
+interface ConversationActivity {
+  revision: number;
+  speaker: string | null;
+  participants: string[];
 }
 
-function Desk({ at }: { at: Point }) {
-  return (
-    <group position={at}>
-      <Box at={[0, 0.8, -0.7]} size={[1.7, 0.13, 0.85]} color="#cf9b67" />
-      <Box at={[-0.65, 0.38, -0.7]} size={[0.12, 0.77, 0.68]} color="#59727a" />
-      <Box at={[0.65, 0.38, -0.7]} size={[0.12, 0.77, 0.68]} color="#59727a" />
-      <Box at={[0, 1.13, -0.96]} size={[0.72, 0.47, 0.1]} color="#273e4b" />
-      <Box at={[0, 1.14, -0.902]} size={[0.62, 0.36, 0.018]} color="#8ecad5" />
-      <Box at={[0, 0.46, 0]} size={[0.65, 0.13, 0.63]} color="#576889" />
-      <Box at={[0, 0.74, 0.32]} size={[0.65, 0.6, 0.09]} color="#576889" />
-    </group>
-  );
+function employeePose(employee: Employee, index: number, conversation: ConversationActivity) {
+  const desk = DESK_POSITIONS[index];
+  const offline = Boolean(employee.sleeping || employee.exit);
+  const station = employee.currentStation ?? 'desk';
+  const active = !offline && (employee.status === 'working' || employee.status === 'thinking');
+  const seat = Boolean(desk) && (offline || station === 'desk' || station === 'terminal');
+  const status = employee.sleeping ? 'sleeping' : employee.exit ? 'ghost' : employee.status;
+  const statusColor = STATUS_COLORS[status];
+  const participant = conversation.participants.indexOf(employee.id);
+  if (!offline && participant >= 0 && participant < DESK_POSITIONS.length) {
+    return { destination: meetingPosition(participant), facing: participant % 2 ? Math.PI : 0, talking: conversation.speaker === employee.id, statusColor };
+  }
+  if (offline || station === 'desk' || station === 'terminal') {
+    return {
+      destination: desk ?? employeeEntry(index), facing: 0, seat,
+      typing: active && employee.status === 'working', engaged: active && !seat, statusColor,
+    };
+  }
+  const facing = station === 'web' || station === 'mcp' ? -Math.PI / 2 : 0;
+  return { destination: stationPosition(station, index), facing, engaged: active, statusColor };
 }
 
-function EmployeeAvatar({ employee, index, keys, positions, inHandoff = false }: {
-  employee?: Employee;
-  inHandoff?: boolean;
-  index: number;
-  keys: MutableRefObject<Set<string>>;
-  positions: MutableRefObject<Map<string, Vector3>>;
-}) {
-  const root = useRef<Group>(null);
-  const body = useRef<Group>(null);
-  const legs = useRef<Group>(null);
-  const arms = useRef<Group>(null);
-  const target = useRef(new Vector3());
-  const phase = useRef(0);
-  const ceo = !employee;
-  const desk = workstations[index];
-  const meeting = !employee?.sleeping && !employee?.exit && (inHandoff || employee?.currentStation === 'board');
-  const atDesk = !!desk && !meeting && (!employee?.currentStation || employee.currentStation === 'desk' || employee.currentStation === 'terminal');
-  const typing = atDesk && employee?.status === 'working' && !employee.sleeping && !employee.exit;
-  const color = ceo ? '#336250' : workplaceColors[index % workplaceColors.length];
-  const skin = skinColors[(index + skinColors.length) % skinColors.length];
-  const id = employee?.id ?? CEO_ID;
-
-  useEffect(() => {
-    const avatar = root.current;
-    const map = positions.current;
-    if (!avatar) return;
-    map.set(id, avatar.position);
-    return () => { map.delete(id); };
-  }, [id, positions]);
-
-  useFrame((_, elapsed) => {
-    const avatar = root.current;
-    if (!avatar || !body.current || !arms.current || !legs.current) return;
-    const delta = Math.min(elapsed, 0.05);
-    const pressed = keys.current;
-    let moving = false;
-    if (ceo) {
-      const dx = Number(pressed.has('d') || pressed.has('arrowright')) - Number(pressed.has('a') || pressed.has('arrowleft'));
-      const dz = Number(pressed.has('s') || pressed.has('arrowdown')) - Number(pressed.has('w') || pressed.has('arrowup'));
-      const length = Math.hypot(dx, dz);
-      if (length > 0) {
-        avatar.position.x = MathUtils.clamp(avatar.position.x + dx / length * delta * 3.5, -6.4, 6.4);
-        avatar.position.z = MathUtils.clamp(avatar.position.z + dz / length * delta * 3.5, -4.8, 6.7);
-        avatar.rotation.y = Math.atan2(-dx, -dz);
-        moving = true;
-      }
-    } else {
-      const meetingSide = index % 2 === 0;
-      const destination = meeting ? [Math.floor(index / 2) % 7 * 0.9 - 2.7, 0, meetingSide ? 3.92 : 2.13] :
-        atDesk ? desk : [(index % 12) * 1.04 - 5.7, 0, 5.8 - Math.floor(index / 12) * 0.72];
-      const offset = target.current.set(destination[0], 0, destination[2]).sub(avatar.position);
-      const distance = offset.length();
-      moving = distance > 0.05;
-      if (moving) {
-        avatar.rotation.y = Math.atan2(-offset.x, -offset.z);
-        avatar.position.addScaledVector(offset, Math.min(1, delta * 2.5 / distance));
-      } else {
-        avatar.rotation.y = meeting && !meetingSide ? Math.PI : 0;
-      }
-    }
-
-    phase.current += delta;
-    const seated = !ceo && !moving && atDesk;
-    const step = moving ? Math.sin(phase.current * 12) : 0;
-    body.current.position.y = MathUtils.damp(body.current.position.y, seated ? -0.28 : Math.abs(step) * 0.075, 12, delta);
-    arms.current.children.forEach((arm, side) => {
-      const swing = side === 0 ? step : -step;
-      const gesture = meeting && !moving && (inHandoff || employee?.status === 'working') ? -0.5 + Math.sin(phase.current * 4 + side) * 0.32 : 0;
-      arm.rotation.x = seated && typing ? -0.85 + Math.sin(phase.current * 18 + side * 2) * 0.24 : swing * 0.45 + gesture;
-    });
-    legs.current.children.forEach((leg, side) => {
-      leg.rotation.x = MathUtils.damp(leg.rotation.x, seated ? -1.1 : (side === 0 ? -step : step) * 0.5, 15, delta);
-    });
-  });
-
-  return (
-    <group ref={root} position={ENTRANCE} onClick={employee ? (event) => {
-      event.stopPropagation();
-      useStore.getState().select(employee.id);
-    } : undefined}>
-      <group ref={body}>
-        <group ref={legs} position={[0, 0.53, 0]}>
-          {[-0.14, 0.14].map((x) => (
-            <group key={x} position={[x, 0, 0]}>
-              <Box at={[0, -0.23, 0]} size={[0.2, 0.48, 0.23]} color="#314656" />
-              <Box at={[0, -0.46, -0.06]} size={[0.23, 0.13, 0.34]} color="#243542" />
-            </group>
-          ))}
-        </group>
-        <Box at={[0, 0.76, 0]} size={[0.49, 0.52, 0.32]} color={color} />
-        <group ref={arms}>
-          {[-0.32, 0.32].map((x) => (
-            <group key={x} position={[x, 0.97, 0]}>
-              <Box at={[0, -0.15, 0]} size={[0.17, 0.34, 0.19]} color={color} />
-              <Box at={[0, -0.37, 0]} size={[0.15, 0.14, 0.16]} color={skin} />
-            </group>
-          ))}
-        </group>
-        <mesh position={[0, 1.23, 0]}>
-          <sphereGeometry args={[0.25, 12, 8]} />
-          <meshStandardMaterial color={skin} />
-        </mesh>
-        <mesh position={[0, 1.31, 0.025]}>
-          <sphereGeometry args={[0.254, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48]} />
-          <meshStandardMaterial color={index % 2 ? '#3c302d' : '#554039'} />
-        </mesh>
-        <Box at={[-0.082, 1.24, -0.229]} size={[0.04, 0.045, 0.022]} color="#243542" />
-        <Box at={[0.082, 1.24, -0.229]} size={[0.04, 0.045, 0.022]} color="#243542" />
-        {ceo && <Box at={[0.11, 0.87, -0.168]} size={[0.13, 0.07, 0.025]} color="#f4ce76" />}
-      </group>
-    </group>
-  );
-}
-
-function OfficeAnimationClock({ paused }: { paused: boolean }) {
+/** Demand rendering stays asleep until an avatar, input or layout change wakes it.
+ * All callers share the next frame and animations request at most 30 Hz. */
+function OfficeAnimationClock({ paused, motion }: { paused: boolean; motion: MutableRefObject<OfficeMotion> }) {
   const invalidate = useThree((state) => state.invalidate);
 
   useEffect(() => {
+    const scene = motion.current;
     if (paused) return;
-    const timer = window.setInterval(invalidate, 1000 / 30);
-    return () => window.clearInterval(timer);
-  }, [invalidate, paused]);
+    let timer: number | undefined;
+    scene.wake = () => {
+      if (timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        invalidate();
+      }, 1000 / 30);
+    };
+    scene.wake();
+    return () => {
+      scene.wake = () => {};
+      window.clearTimeout(timer);
+    };
+  }, [invalidate, motion, paused]);
 
   return null;
 }
 
-function FitOfficeCamera() {
+function FitOfficeCamera({ zoom }: { zoom: number }) {
   const camera = useThree((state) => state.camera);
+  const invalidate = useThree((state) => state.invalidate);
   const { width, height } = useThree((state) => state.size);
 
   useEffect(() => {
     if (!(camera instanceof OrthographicCamera) || !width || !height) return;
-    camera.zoom = Math.min(width / 20, height / 17);
+    camera.zoom = Math.min(width / 21, height / 16.4) * zoom;
     camera.updateProjectionMatrix();
-  }, [camera, width, height]);
+    invalidate();
+  }, [camera, width, height, zoom, invalidate]);
 
   return null;
 }
@@ -188,27 +102,118 @@ function RecoverContext({ onLost }: { onLost: () => void }) {
   return null;
 }
 
-export function Office3D({ onContextLost }: { onContextLost: () => void }) {
-  const employees = useEmployees();
+function OfficeDashboard({ employees, panel, onPanel, onTasks }: {
+  employees: Employee[];
+  panel: 'team' | 'conversations' | null;
+  onPanel: (value: 'team' | 'conversations' | null) => void;
+  onTasks: () => void;
+}) {
+  const { t } = useTranslation();
   const selected = useStore(selectedAgent);
-  const commandCenterId = useStore((s) => s.agents.find((agent) => agent.isGod)?.id);
-  const fullscreen = useStore((s) => Boolean(s.fullscreenAgentId) || s.ideOpen);
+  const { tasks } = useTaskLedger();
+  const inProgress = tasks?.filter((task) => task.status === 'doing').length ?? 0;
+  const active = employees.filter((employee) => !employee.sleeping && !employee.exit &&
+    (employee.status === 'working' || employee.status === 'thinking')).length;
+
+  function getStatus(employee: Employee): Employee['status'] {
+    return employee.sleeping ? 'sleeping' : employee.exit ? 'ghost' : employee.status;
+  }
+  return (
+    <div className="office3d-dashboard">
+      <div className="office3d-dashboard-summary">
+        <div className="office3d-dashboard-info">
+          <span className="office3d-indicator" style={{ background: selected ? STATUS_COLORS[getStatus(selected)] : '#d8b66a' }} />
+          <strong>{selected?.name ?? t('office3d.ceo', 'CEO')}</strong>
+        </div>
+        <span className="office3d-dashboard-activity">
+          {selected?.action || t('office3d.overview', '{{busy}} of {{total}} active · {{doing}} tasks in progress', {
+            busy: active, total: employees.length, doing: inProgress,
+          })}
+        </span>
+      </div>
+      <nav aria-label={t('office3d.controls', 'Office controls')}>
+        <button type="button" className="office3d-control" aria-expanded={panel === 'team'} aria-controls={panel === 'team' ? 'office3d-team' : undefined}
+          onClick={() => onPanel(panel === 'team' ? null : 'team')}>
+          {t('office3d.team', 'Team')}
+        </button>
+        <button type="button" className="office3d-control" disabled={!employees.some((employee) => employee.isGod)} onClick={onTasks}>
+          {t('office3d.tasks', 'Task board')}
+        </button>
+        <button type="button" className="office3d-control" aria-expanded={panel === 'conversations'}
+          onClick={() => onPanel(panel === 'conversations' ? null : 'conversations')}>
+          {t('office3d.conversations', 'Conversations')}
+        </button>
+      </nav>
+      {panel === 'team' && (
+        <section className="office3d-team" id="office3d-team" aria-label={t('office3d.team', 'Team')}>
+          <ul>
+            {employees.map((employee) => {
+              const status = getStatus(employee);
+              return (
+                <li key={employee.id}>
+                  <button type="button" aria-current={selected?.id === employee.id || undefined}
+                    onClick={() => useStore.getState().select(employee.id)}>
+                    <span className="office3d-indicator" style={{ background: STATUS_COLORS[status] }} />
+                    <span><strong>{employee.name}</strong><small>{employee.description}</small></span>
+                    <span className="office3d-team-status">{t(labelKeyByStatus[status])}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" className="office3d-control" onClick={() => useStore.getState().setAddAgentOpen(true)}>
+            {t('office3d.hire', 'Hire agent')}
+          </button>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export function Office3D({ onContextLost }: { onContextLost: () => void }) {
+  const { t } = useTranslation();
+  const employees = useEmployees();
+  const selectedId = useStore((state) => state.selectedId);
+  const fullscreen = useStore((state) => Boolean(state.fullscreenAgentId) || state.ideOpen);
   const [hidden, setHidden] = useState(document.hidden);
   const [windowHidden, setWindowHidden] = useState(false);
-  const keys = useRef(new Set<string>());
-  const positions = useRef(new Map<string, Vector3>());
+  const [focused, setFocused] = useState(document.hasFocus());
+  const [zoom, setZoom] = useState(1);
+  const motion = useRef<OfficeMotion>({ keys: new Set(), actorPositions: new Map(), destination: null, wake: () => {} });
+  const [speaking, setSpeaking] = useState<string | null>(null);
+  const [panel, setPanel] = useState<'team' | 'conversations' | null>(null);
+  const [conversation, setConversation] = useState<ConversationActivity>({ revision: 0, speaker: null, participants: [] });
+  const paused = fullscreen || hidden || windowHidden || !focused;
 
-  const speakerPosition = useCallback((id: string): Point => {
-    const speaker = positions.current.get(id);
-    const ceo = positions.current.get(CEO_ID);
+  const speakerPosition = useCallback((id: string): Point3D => {
+    const speaker = motion.current.actorPositions.get(id);
+    const ceo = motion.current.actorPositions.get(CEO_ID);
     if (!speaker || !ceo) return [0, 0, -1];
-    return [speaker.x - ceo.x, 0, speaker.z - ceo.z - 0.2];
+    const x = speaker.x - ceo.x;
+    const z = speaker.z - ceo.z;
+    // Align stereo left/right with the projected office.
+    const length = Math.hypot(CAMERA_POSITION[0], CAMERA_POSITION[2]);
+    return [
+      (x * CAMERA_POSITION[2] - z * CAMERA_POSITION[0]) / length,
+      0,
+      (x * CAMERA_POSITION[0] + z * CAMERA_POSITION[2]) / length - 0.2,
+    ];
   }, []);
-  const [transcriptOpen, setTranscriptOpen] = useState(false);
-  const [conversation, setConversation] = useState<{ revision: number; participants: string[] }>({
-    revision: 0,
-    participants: []
-  });
+
+  const walkTo = useCallback((x: number, z: number) => {
+    const target = { x, z };
+    if (!isOfficeWalkable(target)) return;
+    motion.current.destination = target;
+    motion.current.wake();
+  }, []);
+
+  const showTasks = useCallback(() => {
+    const store = useStore.getState();
+    const orchestrator = store.agents.find((agent) => agent.isGod);
+    if (!orchestrator) return;
+    store.select(orchestrator.id);
+    store.requestCommandCenterTab('tasks');
+  }, []);
 
   useEffect(() => {
     let timeout: number | undefined;
@@ -216,11 +221,12 @@ export function Office3D({ onContextLost }: { onContextLost: () => void }) {
       window.clearTimeout(timeout);
       setConversation((previous) => ({
         revision: previous.revision + 1,
-        participants: [event.from, ...event.targets]
+        speaker: event.from,
+        participants: [...new Set([event.from, ...event.targets])],
       }));
       timeout = window.setTimeout(() => {
-        setConversation((previous) => ({ ...previous, participants: [] }));
-      }, 7500);
+        setConversation((previous) => ({ ...previous, speaker: null, participants: [] }));
+      }, 8500);
     });
     return () => {
       off?.();
@@ -228,85 +234,90 @@ export function Office3D({ onContextLost }: { onContextLost: () => void }) {
     };
   }, []);
 
-
   useEffect(() => {
     let active = true;
     let receivedEvent = false;
     const off = window.cth?.onWindowVisibility?.((visibility) => {
       receivedEvent = true;
-      setWindowHidden(visibility?.hidden === true);
+      if (visibility.hidden) motion.current.keys.clear();
+      setWindowHidden(visibility.hidden);
     });
     void window.cth?.getWindowVisibility?.().then((visibility) => {
       if (active && !receivedEvent) setWindowHidden(visibility?.hidden === true);
     }).catch(() => {});
+    const onVisibility = () => {
+      if (document.hidden) motion.current.keys.clear();
+      setHidden(document.hidden);
+    };
+    const onFocus = () => setFocused(true);
+    const onBlur = () => {
+      motion.current.keys.clear();
+      setFocused(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
     return () => {
       active = false;
       off?.();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
     };
   }, []);
 
-  useEffect(() => {
-    const onVisibility = () => setHidden(document.hidden);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
-
   return (
-    <section className="office3d" tabIndex={0} aria-label="3D office. Focus this area and use WASD or arrow keys to move the CEO."
-      onBlur={() => keys.current.clear()}
+    <section className="office3d" tabIndex={0} aria-label={t('office3d.label', '3D office')}
+      aria-describedby="office3d-movement"
+      onBlur={() => motion.current.keys.clear()}
       onKeyDown={(event) => {
         const key = event.key.toLowerCase();
-        if (event.target !== event.currentTarget || !['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key) ||
+        if (event.target !== event.currentTarget || !DIRECTION_KEYS.has(key) ||
           event.metaKey || event.ctrlKey || event.altKey) return;
         event.preventDefault();
-        keys.current.add(key);
+        motion.current.keys.add(key);
+        motion.current.wake();
       }}
-      onKeyUp={(event) => keys.current.delete(event.key.toLowerCase())}
+      onKeyUp={(event) => motion.current.keys.delete(event.key.toLowerCase())}
       onPointerDown={(event) => {
         if (event.target instanceof HTMLCanvasElement) event.currentTarget.focus();
       }}
     >
-      <Canvas
-        orthographic camera={{ position: [12, 16, 17] }}
-        dpr={[1, 1.5]} gl={{ antialias: true, powerPreference: 'low-power' }}
-        frameloop="demand"
+      <Canvas orthographic camera={{ position: CAMERA_POSITION }}
+        dpr={[1, 1.4]} gl={{ antialias: true, powerPreference: 'low-power' }}
+        frameloop={paused ? 'never' : 'demand'}
       >
-        <FitOfficeCamera />
-        <OfficeAnimationClock paused={fullscreen || hidden || windowHidden} />
+        <FitOfficeCamera zoom={zoom} />
+        <OfficeAnimationClock paused={paused} motion={motion} />
         <RecoverContext onLost={onContextLost} />
-        <ambientLight intensity={1.65} />
-        <directionalLight position={[-5, 9, 4]} intensity={2.2} />
-        <Box at={[0, -0.16, 0.9]} size={[14, 0.32, 12.8]} color="#b8c8bb" />
-        <Box at={[0, 0.95, -5.43]} size={[14, 1.9, 0.18]} color="#7fa29d" />
-        <Box at={[-6.9, 0.95, 0.9]} size={[0.19, 1.9, 12.8]} color="#7fa29d" />
-        <Box at={[0, 0.018, 3.9]} size={[7.2, 0.036, 2.6]} color="#819db4" />
-        <Box at={[0, 0.8, 3.04]} size={[5.8, 0.12, 0.78]} color="#cfa476" />
-        <Box at={[-2.4, 0.39, 3.04]} size={[0.25, 0.78, 0.58]} color="#697c82" />
-        <Box at={[2.4, 0.39, 3.04]} size={[0.25, 0.78, 0.58]} color="#697c82" />
-        {workstations.map((at) => <Desk key={at.join(',')} at={at} />)}
-        {employees.map((employee, index) => (
-          <EmployeeAvatar key={employee.id} employee={employee} index={index} keys={keys} positions={positions}
-            inHandoff={conversation.participants.includes(employee.id)} />
-        ))}
-        <EmployeeAvatar index={-1} keys={keys} positions={positions} />
+        <hemisphereLight color="#e6f0ff" groundColor="#b29a88" intensity={1.37} />
+        <directionalLight position={[-4, 8, 6]} color="#fff2da" intensity={1.95} />
+        <Office3DStage onFloorClick={walkTo} onTaskBoardClick={showTasks} />
+        {employees.map((employee, index) => {
+          const pose = employeePose(employee, index, conversation);
+          return (
+            <Office3DAvatar key={employee.id} id={employee.id} start={employeeEntry(index)} {...pose}
+              talking={pose.talking || speaking === employee.id} selected={employee.id === selectedId}
+              motion={motion} onSelect={() => useStore.getState().select(employee.id)} />
+          );
+        })}
+        <Office3DAvatar id={CEO_ID} start={CEO_ENTRANCE} facing={Math.PI} selected={!selectedId}
+          talking={speaking === CEO_ID} statusColor="#eabc62" motion={motion} />
       </Canvas>
-      <div className="office3d-employee">
-        <strong>{selected?.name ?? 'CEO'}</strong>
-        <span>{selected?.action || 'Click an employee to open their workspace'}</span>
-        <span>WASD or arrow keys · Move CEO</span>
-        <button type="button" className="office3d-control office3d-dashboard"
-          aria-expanded={transcriptOpen} onClick={() => setTranscriptOpen((open) => !open)}>
-          Conversations
-        </button>
-        {commandCenterId && (
-          <button type="button" className="office3d-control office3d-dashboard"
-            onClick={() => useStore.getState().select(commandCenterId)}>
-            Command Center
-          </button>
-        )}
+      <OfficeDashboard employees={employees} panel={panel} onPanel={setPanel} onTasks={showTasks} />
+      <div className="office3d-navigation">
+        <span id="office3d-movement">{t('office3d.move', 'Click the floor or use WASD / arrow keys to walk')}</span>
+        <div aria-label={t('office3d.zoom', 'Camera zoom')} role="group">
+          <button type="button" className="office3d-control" aria-label={t('office3d.zoomOut', 'Zoom out')}
+            disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom - 0.25))}>−</button>
+          <button type="button" className="office3d-control" aria-label={t('office3d.resetZoom', 'Reset zoom')}
+            disabled={zoom === 1} onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+          <button type="button" className="office3d-control" aria-label={t('office3d.zoomIn', 'Zoom in')}
+            disabled={zoom >= 1.75} onClick={() => setZoom(Math.min(1.75, zoom + 0.25))}>+</button>
+        </div>
       </div>
-      {transcriptOpen && (
-        <OfficeTranscript revision={conversation.revision} speakerPosition={speakerPosition} onClose={() => setTranscriptOpen(false)} />
+      {panel === 'conversations' && (
+        <OfficeTranscript revision={conversation.revision} speakerPosition={speakerPosition} onSpeakerChange={setSpeaking} onClose={() => setPanel(null)} />
       )}
     </section>
   );

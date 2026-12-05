@@ -138,6 +138,7 @@ export function App() {
   useDirectionSync();
   // Let terminals that are ALREADY open follow a language switch too.
   useArabicTerminalSync();
+  const [officeToggleHost, setOfficeToggleHost] = useState<HTMLDivElement | null>(null);
   const agent = useStore(selectedAgent);
   const agents = useStore(s => s.agents);
   const agentCount = agents.length;
@@ -454,6 +455,7 @@ export function App() {
         {/* Usage limits: 28 px to match the buttons beside it. It takes the
             right hand push. */}
         <LimitsChip />
+        <div ref={setOfficeToggleHost} />
         {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
             terminal header — and the theme darkens the whole app, terminals
             included (design/theme.ts + tokens.css dark block). */}
@@ -504,7 +506,7 @@ export function App() {
         gap: 0
       }}>
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
-          <OfficeViewport />
+          <OfficeViewport toggleHost={officeToggleHost} />
           <MemoryPanel />
           {agentCount === 0 && godStatus === 'booting' && <MichaelBooting />}
           {agentCount === 0 && godStatus !== 'booting' && (

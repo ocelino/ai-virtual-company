@@ -1,10 +1,9 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+import { redactSecrets } from '../shared/redactSecrets';
 
-const run = promisify(execFile);
 let rendering = false;
 
 export async function renderOfficeSpeech(text: unknown, rate: unknown): Promise<Uint8Array | null> {
@@ -14,23 +13,30 @@ export async function renderOfficeSpeech(text: unknown, rate: unknown): Promise<
   let directory: string | undefined;
   try {
     directory = await mkdtemp(join(tmpdir(), 'md-office-speech-'));
-    const input = join(directory, 'message.txt');
     const output = join(directory, 'message.wav');
     const wordsPerMinute = typeof rate === 'number' && Number.isFinite(rate)
       ? Math.round(Math.max(140, Math.min(rate, 230)))
       : 180;
-    await writeFile(input, text.slice(0, 2400).replace(/[\[\]]/g, ''), { mode: 0o600 });
-    await run('/usr/bin/say', [
-      '-f', input, '-o', output, '--data-format=LEI16@22050', '-r', String(wordsPerMinute)
-    ], { timeout: 20000 });
+    const message = redactSecrets(text).slice(0, 2400).replace(/[\[\]]/g, '');
+    // Read from stdin so the plaintext stays out of process arguments and files.
+    // Brackets are speech command syntax.
+    await new Promise<void>((resolve, reject) => {
+      let inputError: Error | undefined;
+      const child = execFile('/usr/bin/say', [
+        '-f', '-', '-o', output, '--file-format=WAVE', '--data-format=LEI16@22050', '-r', String(wordsPerMinute)
+      ], { timeout: 20000 }, (error) => {
+        const failure = error ?? inputError;
+        if (failure) reject(failure);
+        else resolve();
+      });
+      child.stdin?.on('error', (error) => { inputError = error; });
+      child.stdin?.end(message, 'utf8');
+    });
     return await readFile(output);
   } catch {
     return null;
   } finally {
-    try {
-      if (directory) await rm(directory, { recursive: true, force: true });
-    } finally {
-      rendering = false;
-    }
+    if (directory) await rm(directory, { recursive: true, force: true }).catch(() => {});
+    rendering = false;
   }
 }

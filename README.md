@@ -64,14 +64,30 @@ and the agent starts.
 
 ## 3D office
 
-Select **3D office** on the floor to switch views. Focus the scene and use WASD or the arrow
-keys to walk as the CEO. Click an employee to open their existing workspace, or use
-**Command Center** to manage the floor and its task board. When hiring a worker, the
-**Briefing** tab includes software-company role templates that run through the existing
-agent engine. **Conversations** lists recent routed hive messages and lets you play them
-with synthesized speech. Enable **Speak new messages** to hear exchanges as they arrive.
-On macOS, playback is positioned relative to the CEO avatar.
-Select **2D office** at any time to restore the Pixi view.
+The 3D office opens by default. Click the floor or use WASD or the arrow keys to
+walk as the CEO. Select an employee on the floor or in **Team** to open their workspace.
+The wall board, meeting table, and **Task board** control open the existing project board
+in the Command Center. The title-bar **2D office** control switches to the original
+Pixi view and remembers your choice. If WebGL fails, the app opens the 2D view and
+offers **Retry 3D**.
+
+To set up a software team, open **Hire agent** from **Team**, choose a project and
+worktree isolation in **Workspace**, then choose a role in **Briefing**. **Review all seven
+hires** queues a project manager, architect, technical lead, developer, QA engineer,
+DevOps engineer, and executive assistant for individual review. Each uses the project's
+existing hive, role capabilities, task board, and terminal engine. Start or skip each
+hire, then dispatch the project objective from the Command Center.
+
+Employee status, tool activity, and routed handoffs drive the avatars. **Conversations**
+shows recent routed messages, grouped by conversation, with local speech playback.
+Enable **Speak new messages** to hear new exchanges in the open conversation view.
+On macOS, speech is positioned relative to the CEO in the office. Other systems use
+an installed local browser voice when available. The CEO uses an original placeholder
+model and synthesized voice.
+
+The scene uses batched furniture geometry and renders up to 30 frames per second
+while animating. Idle, hidden, and terminal-focused views stop requesting animation
+frames. The same task and conversation data are available in either view.
 
 ### Claude Code with Z.ai
 
@@ -80,8 +96,9 @@ Configure your subscription in your local Claude Code settings by following the
 `ANTHROPIC_DEFAULT_SONNET_MODEL` in that local configuration to the Z.ai model you
 want to use. Choose **Claude Code** and **Sonnet alias (uses Claude settings)** when
 hiring a worker or configuring the orchestrator. The app passes `--model sonnet`,
-which Claude Code resolves using that mapping. Restart existing Claude agents after
-changing their model selection.
+which Claude Code resolves using that mapping. For a batch of hires, select the same
+Sonnet alias as Claude's default in **Settings → Agents & Models** before review.
+Restart existing Claude agents after changing their model selection.
 
 ## How the office works
 

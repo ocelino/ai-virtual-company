@@ -1,5 +1,6 @@
 .office-viewport {
   position: relative;
+  container-type: inline-size;
   width: 100%;
   height: 100%;
 }
@@ -7,9 +8,17 @@
 .office3d {
   position: absolute;
   inset: 0;
-  background: #dce8ea;
-  border-radius: 10px;
   overflow: hidden;
+  border: 1px solid #b2c0c1;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 45% 26%, #f6f1e6 8%, #dde7e9 84%);
+  font: 13px var(--cth-font-ui, system-ui), sans-serif;
+  color: #152c35;
+}
+
+.office3d:focus-visible {
+  outline: 2px solid #257c96;
+  outline-offset: -3px;
 }
 
 .office3d-control, .office3d-notice {
@@ -17,67 +26,161 @@
   border: 1px solid #afc4ca;
   border-radius: 7px;
   color: #172d36;
-  background: #f5fafb;
-  font: 600 12px var(--cth-font-ui), sans-serif;
+  background: #f7fbfc;
+  font: 600 12px var(--cth-font-ui, system-ui), sans-serif;
 }
+
+.office3d-control { cursor: pointer; }
+.office3d-control:enabled:hover { border-color: #618991; background: #e7f1f2; }
+.office3d-control[aria-expanded='true'] { border-color: #527c85; background: #def0ef; }
+.office3d-control:disabled { color: #647680; cursor: default; }
+.office3d-control:focus-visible, .office3d-team button:focus-visible { outline: 2px solid #257c96; outline-offset: 2px; }
 
 .office3d-toggle, .office3d-notice {
   position: absolute;
   bottom: 12px;
-  left: 12px;
+  inset-inline-start: 12px;
 }
 
-.office3d-notice { bottom: 48px; }
-.office3d-control { cursor: pointer; }
-.office3d-control:focus-visible { outline: 2px solid #257c96; outline-offset: 2px; }
+.office3d-notice { bottom: 50px; }
+.office3d-fallback { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-.office3d-employee {
-  position: absolute;
-  left: 12px;
-  top: 12px;
-  display: grid;
-  gap: 3px;
-  max-width: 75%;
-  padding: 8px 10px;
-  border-radius: 7px;
-  background: #f5fafb;
-  color: #172d36;
-  font: 12px var(--cth-font-ui), sans-serif;
-  pointer-events: none;
+.office3d-titlebar-toggle {
+  white-space: nowrap;
+  padding: 5px 8px;
+  background: var(--cth-paper-100);
+  border-color: var(--cth-ink-300);
+  color: var(--cth-ink-900);
+}
+
+.office3d-titlebar-toggle:enabled:hover {
+  background: var(--cth-cream-100);
+  border-color: var(--cth-ink-500);
 }
 
 .office3d-dashboard {
-  justify-self: start;
-  margin-top: 3px;
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.office3d-dashboard-summary, .office3d-dashboard nav, .office3d-team,
+.office3d-transcript, .office3d-navigation > span {
+  border: 1px solid #b9cacd;
+  border-radius: 9px;
+  background: #f7fbfc;
+  box-shadow: 0 3px 12px #232f3713;
+}
+
+.office3d-dashboard-summary {
+  padding: 7px 9px;
+  min-width: 0;
+  max-width: min(100%, 250px);
+}
+
+.office3d-dashboard-info { display: flex; gap: 7px; align-items: center; }
+
+.office3d-dashboard-activity {
+  display: block;
+  color: #42606a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-block-start: 3px;
+}
+
+.office3d-indicator {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid #63718186;
+}
+
+.office3d-dashboard nav {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px;
   pointer-events: auto;
 }
 
+.office3d-team {
+  pointer-events: auto;
+  max-height: min(48vh, 340px);
+  overflow: auto;
+  width: min(290px, 100%);
+  margin-inline-start: auto;
+  margin-block-start: 0;
+  padding: 8px;
+}
+
+.office3d-team ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.office3d-team li + li { border-top: 1px solid #d6e1e3; }
+
+.office3d-team li button {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: start;
+  width: 100%;
+  padding: 7px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.office3d-team li button:hover, .office3d-team li button[aria-current='true'] { background: #e7f1f2; }
+.office3d-team li .office3d-indicator { margin-top: 4px; }
+.office3d-team li strong, .office3d-team li small { display: block; }
+.office3d-team li small { color: #42606a; overflow-wrap: anywhere; }
+.office3d-team-status { margin-inline-start: auto; color: #42606a; font-size: 11px; }
+
+.office3d-navigation {
+  position: absolute;
+  inset-inline: 160px 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.office3d-navigation > span { font-size: 11px; padding: 7px 9px; }
+.office3d-navigation > div { display: flex; gap: 3px; pointer-events: auto; }
+.office3d-navigation .office3d-control { padding-inline: 8px; }
+
 .office3d-transcript {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  width: min(320px, calc(100% - 24px));
+  inset-block: 63px 49px;
+  inset-inline-end: 10px;
+  box-sizing: border-box;
+  width: min(340px, calc(100% - 20px));
   overflow: auto;
   padding: 12px;
-  border: 1px solid #afc4ca;
-  border-radius: 8px;
-  color: #172d36;
-  background: #f5fafb;
-  font: 13px var(--cth-font-ui), sans-serif;
 }
 
 .office3d-transcript header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
 }
 
-.office3d-transcript ol {
-  list-style: none;
-  padding: 0;
-}
+.office3d-transcript select { display: block; max-width: 100%; margin-top: 8px; }
+.office3d-transcript ol { list-style: none; padding: 0; }
 
 .office3d-transcript li {
   padding: 9px 0;
@@ -85,7 +188,8 @@
   overflow-wrap: anywhere;
 }
 
-.office3d-transcript li p {
-  margin: 5px 0;
-  white-space: pre-wrap;
+.office3d-transcript li p { margin: 5px 0; white-space: pre-wrap; }
+
+@container (max-width: 525px) {
+  .office3d-transcript { inset-block-start: 103px; }
 }
