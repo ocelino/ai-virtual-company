@@ -12,6 +12,7 @@ import { OFFICE_CAST, DEFAULT_CHARACTER, type OfficeCharacterName } from '@/scen
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
 import { hireQueueProgress } from '@shared/hireQueue';
+import { COMPANY_ROLES, companyHires } from '@shared/companyHires';
 import { nameAfterPick } from '@shared/pickName';
 import { MCP_CATALOG } from '@shared/mcpCatalog';
 import { lastSegment } from '@shared/pathName';
@@ -56,7 +57,7 @@ const ossLink: CSSProperties = { color: 'var(--cth-ink-900)', textDecoration: 'u
 // role so a user isn't staring at a blank field (item 7). The template BRIEFINGS
 // stay English (they become agent prompts — see the i18n report); only the
 // picker labels are translated.
-const DESCRIPTION_TEMPLATES: { labelKey: string; label?: string; description: string; goal: string }[] = [
+const DESCRIPTION_TEMPLATES: { labelKey: string; description: string; goal: string }[] = [
   {
     labelKey: 'addAgent.templatesHint.repoJanitor.label',
     description: 'keeps the codebase tidy and healthy',
@@ -81,48 +82,6 @@ const DESCRIPTION_TEMPLATES: { labelKey: string; label?: string; description: st
     labelKey: 'addAgent.templatesHint.releaseManager.label',
     description: 'prepares and ships releases',
     goal: 'Track what has shipped since the last release, update the changelog and version, and draft clear release notes.'
-  },
-  {
-    labelKey: 'addAgent.companyRoles.projectManager',
-    label: 'Project Manager',
-    description: 'Project Manager',
-    goal: 'Turn CEO priorities into trackable milestones and tasks. Assign work through the existing task board, follow up on blockers, and keep the CEO informed about scope or schedule changes.'
-  },
-  {
-    labelKey: 'addAgent.companyRoles.architect',
-    label: 'Software Architect',
-    description: 'Software Architect',
-    goal: 'Review requirements and current architecture before proposing changes. Document tradeoffs and interfaces, then coordinate design decisions with technical leads.'
-  },
-  {
-    labelKey: 'addAgent.companyRoles.technicalLead',
-    label: 'Technical Lead',
-    description: 'Technical Lead',
-    goal: 'Break approved designs into reviewable work, coordinate developers through the task board, and review integration changes for correctness and maintainability.'
-  },
-  {
-    labelKey: 'addAgent.companyRoles.developer',
-    label: 'Developer',
-    description: 'Developer',
-    goal: 'Implement assigned features in the worktree, run relevant checks, and report tested changes and remaining blockers on the task board.'
-  },
-  {
-    labelKey: 'addAgent.companyRoles.qaEngineer',
-    label: 'QA Engineer',
-    description: 'QA Engineer',
-    goal: 'Convert acceptance criteria into test cases, verify assigned changes, and report reproducible product defects and regression results on the task board.'
-  },
-  {
-    labelKey: 'addAgent.companyRoles.devopsEngineer',
-    label: 'DevOps Engineer',
-    description: 'DevOps Engineer',
-    goal: 'Maintain build and release automation, validate configuration changes in authorized environments, and prepare rollout and rollback instructions for approval.'
-  },
-  {
-    labelKey: 'addAgent.companyRoles.executiveAssistant',
-    label: 'Executive Assistant',
-    description: 'Executive Assistant',
-    goal: 'Summarize project status and decisions for the CEO. Track follow-ups, prepare meeting agendas and notes, and surface requests that need the CEO’s attention.'
   }
 ];
 
@@ -220,7 +179,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   // every item still requires an explicit spawn or skip.
   const hireQueue = useStore(s => s.hireQueue);
   const enqueuePendingHires = useStore(s => s.enqueuePendingHires);
-  const finishPendingHire = useStore(s => s.finishPendingHire);
   const pendingHire = hireQueue.pending[0];
   const reviewProgress = hireQueueProgress(hireQueue);
 
@@ -276,6 +234,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   );
   const [description, setDescription] = useState(pendingHire?.description ?? 'a fresh harness');
   const [hireMeta, setHireMeta] = useState<HireManifest | null>(pendingHire);
+  const [briefingRole, setBriefingRole] = useState<(typeof COMPANY_ROLES)[number] | null>(null);
 
   // Picking a model rebuilds the command; the command field stays editable for
   // power users (it's the source of truth for the actual spawn).
@@ -409,11 +368,12 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     else if (res.error !== 'cancelled') setError(res.error);
   };
 
-  /** Apply an imported manifest to every form field (file import path). The
+  /** Apply a reviewed manifest to the hire fields. The
    *  command is rebuilt locally from the provider preset + validated flags — a
    *  manifest can never inject the spawn binary. Import never spawns. */
   const applyManifest = (m: HireManifest) => {
     setHireMeta(m);
+    setBriefingRole(null);
     setName(m.name);
     setNameChosen(Boolean(m.name));
     // A manifest that names an agent but omits `character` should get the
@@ -442,10 +402,12 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   }, [pendingHire]);
 
   const advanceHireReview = () => {
-    const next = hireQueue.pending[1];
-    // The pendingHire effect re-seeds every form field from the new queue head.
+    const { hireQueue: latestQueue, finishPendingHire } = useStore.getState();
+    // A link can arrive while spawn is in flight. Advance only the hire that
+    // was reviewed and keep any newly queued hires open.
+    if (latestQueue.pending[0] !== pendingHire) return;
     finishPendingHire();
-    if (!next) onClose();
+    if (latestQueue.pending.length === 1) onClose();
   };
 
   const importHire = async () => {
@@ -458,6 +420,18 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     } else if (!res.ok && res.error && res.error !== 'cancelled') {
       setError(res.error);
     }
+  };
+
+  const reviewCompany = () => {
+    if (useStore.getState().hireQueue.pending.length) return;
+    if (!cwd.trim()) {
+      setError(tr('addAgent.errFolder'));
+      setSection('workspace');
+      return;
+    }
+    setError(undefined);
+    const teamModel = isClaudeProvider(initialProvider) ? initialModel : config.providerDefaultModels?.[initialProvider];
+    enqueuePendingHires(companyHires(teamModel, isolate));
   };
 
   const skipHire = () => {
@@ -521,8 +495,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
         provider,
         cwd,
         role: description.trim() || undefined,
-        // A hire manifest may carry validated capability tags (routing hints).
-        capabilities: hireMeta?.capabilities
+        capabilities: briefingRole ? [...briefingRole.capabilities] : hireMeta?.capabilities
       }
     });
     if (!spawnRes.ok) {
@@ -605,7 +578,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     setBusy(false);
     if (pendingHire) {
       advanceHireReview();
-    } else {
+    } else if (!useStore.getState().hireQueue.pending.length) {
       onClose();
     }
   };
@@ -646,7 +619,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                 display: 'flex', flexDirection: 'column', gap: 2
               }}>
                 <span>
-                  📋 {tr('addAgent.hireImported')} <strong>{hireMeta.name}</strong>
+                  {tr('addAgent.reviewingHire', { defaultValue: 'Reviewing hire' })} <strong>{hireMeta.name}</strong>
                   {hireMeta.author ? <> · {tr('addAgent.byAuthor', { author: hireMeta.author })}</> : null}
                   {reviewProgress ? <> · {tr('addAgent.hireProgress', { current: reviewProgress.current, total: reviewProgress.total })}</> : null}
                 </span>
@@ -1128,7 +1101,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                         {DESCRIPTION_TEMPLATES.map((t) => (
                           <button
                             key={t.labelKey}
-                            onClick={() => { setDescription(t.description); setGoal(t.goal); }}
+                            type="button"
+                            onClick={() => { setBriefingRole(null); setDescription(t.description); setGoal(t.goal); }}
                             title={t.goal}
                             style={{
                               padding: '3px 8px 1px',
@@ -1138,16 +1112,52 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                               color: 'var(--cth-ink-900)', cursor: 'pointer', border: 'none'
                             }}
                           >
-                            {t.label ? tr(t.labelKey, { defaultValue: t.label }) : tr(t.labelKey)}
+                            {tr(t.labelKey)}
                           </button>
                         ))}
                       </div>
                     </Row>
 
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <div style={ossGroupHead} id="company-role-label">{tr('addAgent.companyRoles.label', { defaultValue: 'Software company roles' })}</div>
+                      <div role="group" aria-labelledby="company-role-label" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {COMPANY_ROLES.map((role) => (
+                          <button
+                            key={role.id}
+                            type="button"
+                            aria-pressed={briefingRole?.id === role.id}
+                            onClick={() => {
+                              setBriefingRole(role);
+                              setDescription(role.name);
+                              setGoal(role.goal);
+                            }}
+                            style={ossChip(briefingRole?.id === role.id, accent)}
+                          >
+                            {tr(`addAgent.companyRoles.${role.id}`, { defaultValue: role.name })}
+                          </button>
+                        ))}
+                      </div>
+                      {!pendingHire && (
+                        <div>
+                          <PixelButton variant="secondary" size="sm" onClick={reviewCompany} disabled={busy || Boolean(held)}>
+                            {tr('addAgent.companyRoles.reviewTeam', { defaultValue: 'Review all seven hires' })}
+                          </PixelButton>
+                          <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--cth-ink-700)' }}>
+                            {tr('addAgent.companyRoles.reviewHint', {
+                              defaultValue: 'Uses the selected project and your default engine. Start or skip each role during review.'
+                            })}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
                     <Row label={tr('addAgent.description')}>
                       <input
                         value={description}
-                        onChange={(e) => setDescription(e.target.value)}
+                        onChange={(e) => {
+                          setBriefingRole(null);
+                          setDescription(e.target.value);
+                        }}
                         placeholder={tr('addAgent.descriptionPlaceholder')}
                         style={inputStyle}
                       />
@@ -1159,8 +1169,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                         value={goal}
                         onChange={(e) => setGoal(e.target.value)}
                         placeholder={tr('addAgent.goalPlaceholder')}
-                        rows={2}
-                        style={{ ...inputStyle, fontFamily: 'var(--cth-font-ui)', resize: 'none' }}
+                        rows={5}
+                        style={{ ...inputStyle, fontFamily: 'var(--cth-font-ui)', resize: 'vertical' }}
                       />
                     </Row>
                   </>
