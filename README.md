@@ -69,7 +69,8 @@ keys to walk as the CEO. Click an employee to open their existing workspace, or 
 **Command Center** to manage the floor and its task board. When hiring a worker, the
 **Briefing** tab includes software-company role templates that run through the existing
 agent engine. **Conversations** lists recent routed hive messages and lets you play them
-with synthesized speech. On macOS, playback is positioned relative to the CEO avatar.
+with synthesized speech. Enable **Speak new messages** to hear exchanges as they arrive.
+On macOS, playback is positioned relative to the CEO avatar.
 Select **2D office** at any time to restore the Pixi view.
 
 ### Claude Code with Z.ai

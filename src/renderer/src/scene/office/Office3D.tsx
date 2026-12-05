@@ -1,11 +1,11 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { Group, MathUtils, OrthographicCamera, Vector3 } from 'three';
 import { agentSliceHook } from '@/store/agentSlices';
 import { selectedAgent, useStore } from '@/store/store';
 import { OfficeTranscript } from './OfficeTranscript';
 
-const useEmployees = agentSliceHook(['name', 'status', 'currentStation', 'sleeping', 'exit'] as const);
+const useEmployees = agentSliceHook(['status', 'currentStation', 'sleeping', 'exit'] as const);
 type Employee = ReturnType<typeof useEmployees>[number];
 type Point = [number, number, number];
 const CEO_ID = 'human';
@@ -198,12 +198,12 @@ export function Office3D({ onContextLost }: { onContextLost: () => void }) {
   const keys = useRef(new Set<string>());
   const positions = useRef(new Map<string, Vector3>());
 
-  function speakerPosition(id: string): Point {
+  const speakerPosition = useCallback((id: string): Point => {
     const speaker = positions.current.get(id);
     const ceo = positions.current.get(CEO_ID);
     if (!speaker || !ceo) return [0, 0, -1];
     return [speaker.x - ceo.x, 0, speaker.z - ceo.z - 0.2];
-  }
+  }, []);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [conversation, setConversation] = useState<{ revision: number; participants: string[] }>({
     revision: 0,
@@ -234,10 +234,10 @@ export function Office3D({ onContextLost }: { onContextLost: () => void }) {
     let receivedEvent = false;
     const off = window.cth?.onWindowVisibility?.((visibility) => {
       receivedEvent = true;
-      setWindowHidden(visibility.hidden);
+      setWindowHidden(visibility?.hidden === true);
     });
     void window.cth?.getWindowVisibility?.().then((visibility) => {
-      if (active && !receivedEvent) setWindowHidden(visibility.hidden);
+      if (active && !receivedEvent) setWindowHidden(visibility?.hidden === true);
     }).catch(() => {});
     return () => {
       active = false;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '@/store/store';
 
 type Line = Awaited<ReturnType<Window['cth']['hiveMessages']>>[number];
@@ -15,13 +15,15 @@ export function OfficeTranscript({ revision, speakerPosition, onClose }: {
   const active = useRef<AudioBufferSourceNode>();
   const request = useRef(0);
   const [playing, setPlaying] = useState(false);
+  const [liveAudio, setLiveAudio] = useState(false);
+  const spoken = useRef(new Set<string>());
 
-  function stopPlayback() {
+  const stopPlayback = useCallback(() => {
     request.current++;
     active.current?.stop();
     active.current = undefined;
     window.speechSynthesis?.cancel();
-  }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -38,8 +40,9 @@ export function OfficeTranscript({ revision, speakerPosition, onClose }: {
     return id === 'human' ? 'CEO' : agents.find((agent) => agent.id === id)?.name ?? id;
   }
 
-  async function play(line: Line) {
+  const play = useCallback(async (line: Line) => {
     stopPlayback();
+    spoken.current.add(line.id);
     const generation = request.current;
     const text = [line.subject, line.body].filter(Boolean).join('. ').slice(0, 2400);
     const rate = 155 + (line.from.length % 5) * 12;
@@ -87,24 +90,49 @@ export function OfficeTranscript({ revision, speakerPosition, onClose }: {
     } else {
       setPlaying(false);
     }
+  }, [speakerPosition, stopPlayback]);
+
+  useEffect(() => {
+    if (!liveAudio || playing) return;
+    const line = lines.find((entry) => !spoken.current.has(entry.id) && (entry.subject || entry.body));
+    if (line) void play(line);
+  }, [lines, liveAudio, play, playing]);
+
+  function toggleLiveAudio() {
+    if (liveAudio) {
+      setLiveAudio(false);
+      return;
+    }
+    spoken.current = new Set(lines.map((line) => line.id));
+    try {
+      audio.current ??= new AudioContext();
+      void audio.current.resume().catch(() => {});
+    } catch {
+      // Manual speech playback is still available through browser synthesis.
+    }
+    setLiveAudio(true);
   }
 
   useEffect(() => () => {
     stopPlayback();
     void audio.current?.close();
     audio.current = undefined;
-  }, []);
+  }, [stopPlayback]);
 
   return (
     <aside aria-label="Conversation transcript" className="office3d-transcript">
       <header>
         <strong>Conversation transcript</strong>
         {playing && <button type="button" className="office3d-control" onClick={() => {
+          setLiveAudio(false);
           stopPlayback();
           setPlaying(false);
         }}>Stop audio</button>}
         <button type="button" className="office3d-control" onClick={onClose}>Close</button>
       </header>
+      <button type="button" className="office3d-control" aria-pressed={liveAudio} onClick={toggleLiveAudio}>
+        {liveAudio ? 'Mute new messages' : 'Speak new messages'}
+      </button>
       {failed && <p role="status">Could not load the transcript.</p>}
       {!failed && !lines.length && <p>No routed messages yet.</p>}
       <ol>
