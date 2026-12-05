@@ -56,7 +56,7 @@ const ossLink: CSSProperties = { color: 'var(--cth-ink-900)', textDecoration: 'u
 // role so a user isn't staring at a blank field (item 7). The template BRIEFINGS
 // stay English (they become agent prompts — see the i18n report); only the
 // picker labels are translated.
-const DESCRIPTION_TEMPLATES: { labelKey: string; description: string; goal: string }[] = [
+const DESCRIPTION_TEMPLATES: { labelKey: string; label?: string; description: string; goal: string }[] = [
   {
     labelKey: 'addAgent.templatesHint.repoJanitor.label',
     description: 'keeps the codebase tidy and healthy',
@@ -81,6 +81,48 @@ const DESCRIPTION_TEMPLATES: { labelKey: string; description: string; goal: stri
     labelKey: 'addAgent.templatesHint.releaseManager.label',
     description: 'prepares and ships releases',
     goal: 'Track what has shipped since the last release, update the changelog and version, and draft clear release notes.'
+  },
+  {
+    labelKey: 'addAgent.companyRoles.projectManager',
+    label: 'Project Manager',
+    description: 'Project Manager',
+    goal: 'Turn CEO priorities into trackable milestones and tasks. Assign work through the existing task board, follow up on blockers, and keep the CEO informed about scope or schedule changes.'
+  },
+  {
+    labelKey: 'addAgent.companyRoles.architect',
+    label: 'Software Architect',
+    description: 'Software Architect',
+    goal: 'Review requirements and current architecture before proposing changes. Document tradeoffs and interfaces, then coordinate design decisions with technical leads.'
+  },
+  {
+    labelKey: 'addAgent.companyRoles.technicalLead',
+    label: 'Technical Lead',
+    description: 'Technical Lead',
+    goal: 'Break approved designs into reviewable work, coordinate developers through the task board, and review integration changes for correctness and maintainability.'
+  },
+  {
+    labelKey: 'addAgent.companyRoles.developer',
+    label: 'Developer',
+    description: 'Developer',
+    goal: 'Implement assigned features in the worktree, run relevant checks, and report tested changes and remaining blockers on the task board.'
+  },
+  {
+    labelKey: 'addAgent.companyRoles.qaEngineer',
+    label: 'QA Engineer',
+    description: 'QA Engineer',
+    goal: 'Convert acceptance criteria into test cases, verify assigned changes, and report reproducible product defects and regression results on the task board.'
+  },
+  {
+    labelKey: 'addAgent.companyRoles.devopsEngineer',
+    label: 'DevOps Engineer',
+    description: 'DevOps Engineer',
+    goal: 'Maintain build and release automation, validate configuration changes in authorized environments, and prepare rollout and rollback instructions for approval.'
+  },
+  {
+    labelKey: 'addAgent.companyRoles.executiveAssistant',
+    label: 'Executive Assistant',
+    description: 'Executive Assistant',
+    goal: 'Summarize project status and decisions for the CEO. Track follow-ups, prepare meeting agendas and notes, and surface requests that need the CEO’s attention.'
   }
 ];
 
@@ -1096,7 +1138,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                               color: 'var(--cth-ink-900)', cursor: 'pointer', border: 'none'
                             }}
                           >
-                            {tr(t.labelKey)}
+                            {t.label ? tr(t.labelKey, { defaultValue: t.label }) : tr(t.labelKey)}
                           </button>
                         ))}
                       </div>

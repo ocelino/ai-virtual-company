@@ -62,6 +62,26 @@ API keys and local models (Ollama, LM Studio, vLLM) go in **Settings → Agents 
 shows as a card in the agent's terminal: **Install** runs the installer, you sign in inside the app,
 and the agent starts.
 
+## 3D office
+
+Select **3D office** on the floor to switch views. Focus the scene and use WASD or the arrow
+keys to walk as the CEO. Click an employee to open their existing workspace, or use
+**Command Center** to manage the floor and its task board. When hiring a worker, the
+**Briefing** tab includes software-company role templates that run through the existing
+agent engine. **Conversations** lists recent routed hive messages and lets you play them
+with synthesized speech. On macOS, playback is positioned relative to the CEO avatar.
+Select **2D office** at any time to restore the Pixi view.
+
+### Claude Code with Z.ai
+
+Configure your subscription in your local Claude Code settings by following the
+[Z.ai Claude Code setup guide](https://docs.z.ai/devpack/tool/claude). Then choose
+**Claude Code** and **CLI default (uses Claude settings)** when hiring a worker or
+configuring the orchestrator. The CLI uses its configured endpoint, credentials and model,
+and the office still installs its lifecycle hooks. Restart any existing Claude agents
+whose model selection you change. Keep provider credentials in your local Claude
+configuration.
+
 ## How the office works
 
 ```
